@@ -2,10 +2,10 @@
 nixPkgs = ['nodejs_20']
 
 [phases.install]
-cmds = ['yarn install']
+cmds = ['npm install -g yarn', 'yarn install']
 
 [phases.build]
-cmds = ['REACT_APP_BACKEND_URL=https://funds-ai-production.up.railway.app yarn build']
+cmds = ['yarn build']
 
 [start]
 cmd = 'npx serve -s build -l $PORT'
