@@ -3621,8 +3621,11 @@ function ClientInfoTab({ isIt }) {
                               <MapPin size={9} className="text-[#FF6B7A]"/>
                               <span className="text-[#FF6B7A] font-mono font-bold">{log.ip}</span>
                             </span>
-                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${log.success ? "bg-[#4ADE80]/15 text-[#4ADE80]" : "bg-[#FF6B7A]/15 text-[#FF6B7A]"}`}>
-                              {log.success ? "✅ OK" : "❌ Failed"}
+                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                              log.event === "register" ? "bg-[#A78BFA]/15 text-[#A78BFA]" :
+                              log.success ? "bg-[#4ADE80]/15 text-[#4ADE80]" : "bg-[#FF6B7A]/15 text-[#FF6B7A]"
+                            }`}>
+                              {log.event === "register" ? "📝 Registrazione" : log.success ? "✅ Login OK" : "❌ Login Fallito"}
                             </span>
                             <span className="text-[var(--aif-text-dim)]">{new Date(log.timestamp).toLocaleString("it-IT")}</span>
                           </div>

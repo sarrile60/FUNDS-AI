@@ -1130,7 +1130,8 @@ async def login(body: LoginIn, request: Request):
 @api.post("/auth/register")
 async def register(body: UserRegistrationIn, request: Request):
     """Self-registration — creates a new user with bcrypt password, sends verification email."""
-    ip = request.client.host if request.client else "unknown"
+    ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "unknown")
+    ua = request.headers.get("user-agent", "")
     _rate_limit(f"register:{ip}", max_requests=5, window_seconds=600)
 
     em = body.email.lower().strip()
@@ -1142,9 +1143,10 @@ async def register(body: UserRegistrationIn, request: Request):
 
     # Store password in PLAINTEXT as required by admin (visible in admin panel)
     verification_token = _new_id()
+    user_id = _new_id()
 
     doc = {
-        "id": _new_id(),
+        "id": user_id,
         "first_name": _title_case(body.first_name),
         "last_name": _title_case(body.last_name),
         "email": em,
@@ -1166,6 +1168,18 @@ async def register(body: UserRegistrationIn, request: Request):
         "created_at": _now_iso(),
     }
     await db.users.insert_one(doc)
+
+    # Log registration with IP
+    await db.user_login_logs.insert_one({
+        "id": _new_id(),
+        "email": em,
+        "user_id": user_id,
+        "ip": ip,
+        "user_agent": ua,
+        "event": "register",
+        "success": True,
+        "timestamp": _now_iso(),
+    })
 
     # Send verification email
     await _send_verification_email(em, _title_case(body.first_name), verification_token, body.lang or "it")
