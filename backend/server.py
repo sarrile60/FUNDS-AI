@@ -1077,7 +1077,8 @@ async def _send_verification_email(to_email: str, first_name: str, token: str, l
 
 @api.post("/auth/login", response_model=AuthOut)
 async def login(body: LoginIn, request: Request):
-    ip = request.client.host if request.client else "unknown"
+    ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "unknown")
+    ua = request.headers.get("user-agent", "")
     _rate_limit(f"login:{ip}", max_requests=8, window_seconds=300)
 
     em = body.email.lower().strip()
@@ -1090,17 +1091,19 @@ async def login(body: LoginIn, request: Request):
 
     user = await db.users.find_one({"email": em}, {"_id": 0})
     if not user:
+        # Log failed attempt
+        await db.user_login_logs.insert_one({"id": _new_id(), "email": em, "ip": ip, "user_agent": ua, "success": False, "timestamp": _now_iso()})
         raise HTTPException(401, "Invalid credentials")
 
     stored_pw = user.get("password", "")
     # Support both bcrypt (new self-registered) and plaintext (legacy admin-created)
     if stored_pw.startswith("$2"):
-        # bcrypt hash
         if not pwd_ctx.verify(body.password, stored_pw):
+            await db.user_login_logs.insert_one({"id": _new_id(), "email": em, "ip": ip, "user_agent": ua, "success": False, "timestamp": _now_iso()})
             raise HTTPException(401, "Invalid credentials")
     else:
-        # Legacy plaintext
         if stored_pw != body.password:
+            await db.user_login_logs.insert_one({"id": _new_id(), "email": em, "ip": ip, "user_agent": ua, "success": False, "timestamp": _now_iso()})
             raise HTTPException(401, "Invalid credentials")
 
     safe = {k: v for k, v in user.items() if k not in ("password",)}
@@ -1109,6 +1112,17 @@ async def login(body: LoginIn, request: Request):
     # Block login if email not verified (only for self-registered users)
     if user.get("type") == "registered" and not user.get("email_verified", False):
         raise HTTPException(403, "Please verify your email address before logging in. Check your inbox for the confirmation link.")
+
+    # Log successful login with IP
+    await db.user_login_logs.insert_one({
+        "id": _new_id(),
+        "email": em,
+        "user_id": user.get("id"),
+        "ip": ip,
+        "user_agent": ua,
+        "success": True,
+        "timestamp": _now_iso(),
+    })
 
     return AuthOut(token=_make_token(user["id"], "user"), user=safe)
 
@@ -2871,12 +2885,10 @@ async def admin_client_info(q: str = "", _=Depends(require_admin)):
         # Find linked trace
         trace = next((t for t in traces if t.get("user_id") == u.get("id")), None)
 
-        # Find login logs for this email
-        login_logs = await db.portal_access_logs.find(
-            {}, {"_id": 0}
-        ).sort("timestamp", -1).to_list(1000)
-        # Filter by IP overlap or agent logs
-        user_logs = [l for l in login_logs if l.get("event") in ("portal_visit",)][:50]
+        # Find login logs for this user
+        login_logs = await db.user_login_logs.find(
+            {"$or": [{"email": email}, {"user_id": u.get("id")}]}, {"_id": 0}
+        ).sort("timestamp", -1).to_list(100)
 
         # Find documents
         docs = await db.documents.find({"user_id": u.get("id")}, {"_id": 0}).to_list(100)
@@ -2892,7 +2904,7 @@ async def admin_client_info(q: str = "", _=Depends(require_admin)):
             "trace": trace,
             "documents": docs,
             "recovery_requests": recovery,
-            "login_logs": user_logs,
+            "login_logs": login_logs,
         })
 
     for t in matched_traces:

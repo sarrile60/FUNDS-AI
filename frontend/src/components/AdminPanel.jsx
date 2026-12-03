@@ -3609,7 +3609,40 @@ function ClientInfoTab({ isIt }) {
                   </div>
                 )}
 
-                {/* RECOVERY REQUESTS */}
+                {/* LOGIN LOGS WITH IP */}
+                {r.login_logs?.length > 0 && (
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-[#FF6B7A] mb-2 flex items-center gap-1"><MapPin size={10}/> {isIt ? "Accessi & IP" : "Logins & IP"} ({r.login_logs.length})</p>
+                    <div className="space-y-1 max-h-48 overflow-y-auto">
+                      {r.login_logs.map((log, j) => (
+                        <div key={j} className="bg-[#06122A] rounded-lg px-3 py-2 text-xs space-y-1">
+                          <div className="flex items-center gap-4 flex-wrap">
+                            <span className="flex items-center gap-1">
+                              <MapPin size={9} className="text-[#FF6B7A]"/>
+                              <span className="text-[#FF6B7A] font-mono font-bold">{log.ip}</span>
+                            </span>
+                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${log.success ? "bg-[#4ADE80]/15 text-[#4ADE80]" : "bg-[#FF6B7A]/15 text-[#FF6B7A]"}`}>
+                              {log.success ? "✅ OK" : "❌ Failed"}
+                            </span>
+                            <span className="text-[var(--aif-text-dim)]">{new Date(log.timestamp).toLocaleString("it-IT")}</span>
+                          </div>
+                          {log.user_agent && (
+                            <div className="flex items-center gap-1 text-[10px] text-[var(--aif-text-dim)]">
+                              <Monitor size={9}/>
+                              <span className="truncate max-w-md">{log.user_agent}</span>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {r.login_logs?.length === 0 && (
+                  <div className="bg-[#FFB454]/5 border border-[#FFB454]/20 rounded-lg px-3 py-2 text-xs text-[#FFB454]">
+                    ⚠️ {isIt ? "Nessun accesso registrato ancora (IP visibili dai prossimi login)" : "No logins recorded yet (IPs visible from next logins)"}
+                  </div>
+                )}
                 {r.recovery_requests?.length > 0 && (
                   <div>
                     <p className="text-[10px] uppercase tracking-wider text-[#FFB454] mb-2 flex items-center gap-1"><FileText size={10}/> {isIt ? "Richieste Recupero" : "Recovery Requests"} ({r.recovery_requests.length})</p>
