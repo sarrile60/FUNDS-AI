@@ -7,7 +7,8 @@ import {
   Mail as MailIcon, ExternalLink, Wallet, Check, LogOut, FileText, Download,
   Calendar, DollarSign, Link2, Key, Copy, Eye, EyeOff, Image as ImageIcon, FileType,
   Loader2, ZoomIn, ZoomOut, AlertCircle, Users, Search, ChevronLeft, ChevronRight,
-  Phone, CheckCircle2, Clock, Mail, Globe, Bell, BellRing, Filter, UserPlus, Lock
+  Phone, CheckCircle2, Clock, Mail, Globe, Bell, BellRing, Filter, UserPlus, Lock,
+  Info, MapPin, Monitor, Activity
 } from "lucide-react";
 import Logo from "./Logo";
 import { useAuth } from "../auth";
@@ -273,6 +274,7 @@ export default function AdminPanel() {
             <TabBtn active={tab === "codes"}    onClick={() => setTab("codes")}    icon={Key}       label={isIt ? "Codici Accesso" : "Access Codes"} testid="tab-codes"/>
             <TabBtn active={tab === "users"}    onClick={() => setTab("users")}    icon={Users}     label={isIt ? "Utenti" : "Users"} testid="tab-users"/>
             <TabBtn active={tab === "agents"}   onClick={() => setTab("agents")}   icon={UserPlus}  label={isIt ? "Agenti" : "Agents"} testid="tab-agents"/>
+            <TabBtn active={tab === "clientinfo"} onClick={() => setTab("clientinfo")} icon={Info} label={isIt ? "Info Cliente" : "Client Info"} testid="tab-clientinfo"/>
             <TabBtn active={tab === "settings"} onClick={() => setTab("settings")} icon={Settings}  label={isIt ? "Impostazioni" : "Settings"} testid="tab-settings"/>
           </div>
 
@@ -280,6 +282,7 @@ export default function AdminPanel() {
           {tab === "codes" && <AccessCodesTab isIt={isIt}/>}
           {tab === "users" && <RegisteredUsersTab isIt={isIt}/>}
           {tab === "agents" && <AgentsTab isIt={isIt}/>}
+          {tab === "clientinfo" && <ClientInfoTab isIt={isIt}/>}
           {tab === "settings" && <SettingsTab isIt={isIt}/>}
         </main>
       </div>
@@ -3453,6 +3456,222 @@ function SettingsTab({ isIt }) {
         </div>
       </div>
 
+    </div>
+  );
+}
+
+
+
+// ============================================================
+//   CLIENT INFO TAB
+// ============================================================
+function ClientInfoTab({ isIt }) {
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [results, setResults] = useState(null);
+  const [error, setError] = useState("");
+
+  const search = async () => {
+    if (!query.trim()) return;
+    setLoading(true);
+    setError("");
+    setResults(null);
+    try {
+      const { data } = await axios.get(`${API}/admin/client-info`, {
+        params: { q: query.trim() },
+        headers: getAuthHeader(),
+      });
+      setResults(data);
+    } catch (e) {
+      setError(e?.response?.data?.detail || (isIt ? "Errore ricerca" : "Search failed"));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fmtDate = (d) => d ? new Date(d).toLocaleString("it-IT") : "—";
+  const fmtAmt = (a) => a ? `€${Number(a).toLocaleString("it-IT", { minimumFractionDigits: 2 })}` : "—";
+
+  return (
+    <div className="space-y-5 max-w-4xl">
+
+      {/* Search bar */}
+      <div className="aif-card !rounded-xl border border-[#5FE3C9]/20 p-5">
+        <div className="flex items-center gap-3 mb-2">
+          <Info size={16} className="text-[#5FE3C9]"/>
+          <h3 className="text-white font-bold text-sm">{isIt ? "Cerca Cliente" : "Search Client"}</h3>
+        </div>
+        <p className="text-[var(--aif-text-dim)] text-xs mb-4">
+          {isIt ? "Cerca per nome, cognome, email o indirizzo IP" : "Search by first name, last name, email or IP address"}
+        </p>
+        <div className="flex gap-2">
+          <input
+            className="aif-input flex-1"
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && search()}
+            placeholder={isIt ? "es. Mario Rossi, mario@gmail.com, 192.168.1.1" : "e.g. John Doe, john@gmail.com, 192.168.1.1"}
+            data-testid="clientinfo-search-input"
+          />
+          <button
+            onClick={search}
+            disabled={loading || !query.trim()}
+            className="aif-btn-primary !py-2.5 !px-5 inline-flex items-center gap-2 disabled:opacity-50"
+            data-testid="clientinfo-search-btn"
+          >
+            {loading ? <Loader2 size={14} className="animate-spin"/> : <Search size={14}/>}
+            {isIt ? "Cerca" : "Search"}
+          </button>
+        </div>
+        {error && <p className="text-[#FF6B7A] text-xs mt-2">{error}</p>}
+      </div>
+
+      {/* Results */}
+      {results && (
+        <div className="space-y-5">
+          {results.total === 0 && results.ip_logs?.length === 0 && (
+            <div className="aif-card !rounded-xl p-6 text-center text-[var(--aif-text-dim)]">
+              {isIt ? "Nessun cliente trovato" : "No client found"}
+            </div>
+          )}
+
+          {results.results?.map((r, i) => (
+            <div key={i} className="aif-card !rounded-xl border border-[#5FE3C9]/15 overflow-hidden">
+
+              {/* Header */}
+              <div className="px-5 py-4 bg-gradient-to-r from-[#5FE3C9]/10 to-[#6E8BFF]/10 border-b border-[var(--aif-line)] flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-[#5FE3C9]/20 flex items-center justify-center">
+                  <Users size={18} className="text-[#5FE3C9]"/>
+                </div>
+                <div>
+                  <h4 className="text-white font-bold text-sm">
+                    {r.user ? `${r.user.first_name || ""} ${r.user.last_name || ""}`.trim() : `${r.trace?.first_name || ""} ${r.trace?.last_name || ""}`.trim()}
+                  </h4>
+                  <p className="text-[var(--aif-text-dim)] text-xs">{r.user?.email || r.trace?.email}</p>
+                </div>
+                <span className={`ml-auto px-2 py-0.5 rounded text-[10px] font-bold ${r.type === "registered_user" ? "bg-[#4ADE80]/15 text-[#4ADE80]" : "bg-[#FFB454]/15 text-[#FFB454]"}`}>
+                  {r.type === "registered_user" ? (isIt ? "Registrato" : "Registered") : (isIt ? "Solo Traccia" : "Trace Only")}
+                </span>
+              </div>
+
+              <div className="p-5 space-y-5">
+
+                {/* USER INFO */}
+                {r.user && (
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-[#5FE3C9] mb-2 flex items-center gap-1"><Users size={10}/> {isIt ? "Dati Utente" : "User Data"}</p>
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                      {[
+                        ["Email", r.user.email],
+                        [isIt ? "Password" : "Password", r.user.password],
+                        [isIt ? "Data nascita" : "Date of birth", r.user.date_of_birth || "—"],
+                        [isIt ? "Lingua" : "Language", r.user.lang?.toUpperCase() || "—"],
+                        [isIt ? "Tipo account" : "Account type", r.user.type || "—"],
+                        [isIt ? "Email verificata" : "Email verified", r.user.email_verified ? "✅ Sì" : "❌ No"],
+                        [isIt ? "Registrato il" : "Registered", fmtDate(r.user.created_at)],
+                        [isIt ? "Email verif. il" : "Verified at", fmtDate(r.user.email_verified_at)],
+                        ["ID", r.user.id],
+                      ].map(([label, val]) => (
+                        <div key={label} className="bg-[#06122A] rounded-lg px-3 py-2">
+                          <p className="text-[9px] uppercase text-[var(--aif-text-dim)] mb-0.5">{label}</p>
+                          <p className="text-white text-xs font-mono break-all">{val || "—"}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* TRACE INFO */}
+                {r.trace && (
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-[#6E8BFF] mb-2 flex items-center gap-1"><Activity size={10}/> {isIt ? "Tracciamento" : "Trace"}</p>
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                      {[
+                        ["Trace ID", r.trace.id],
+                        [isIt ? "Stato" : "Status", r.trace.status || "—"],
+                        [isIt ? "Importo localizzato" : "Located amount", fmtAmt(r.trace.located_amount)],
+                        [isIt ? "Destinazione" : "Destination", r.trace.destination_name || "—"],
+                        [isIt ? "URL destinazione" : "Destination URL", r.trace.destination_url || "—"],
+                        [isIt ? "Codice usato" : "Code used", r.trace.code_used || "—"],
+                        [isIt ? "Email 24h inviata" : "24h email sent", r.trace.email_24h_sent ? `✅ ${fmtDate(r.trace.email_24h_sent_at)}` : "❌ No"],
+                        [isIt ? "Email 50h inviata" : "50h email sent", r.trace.email_50h_sent ? `✅ ${fmtDate(r.trace.email_50h_sent_at)}` : "❌ No"],
+                        [isIt ? "€100 pagato" : "€100 paid", r.trace.fee_paid ? `✅ ${fmtDate(r.trace.fee_paid_at)}` : "❌ No"],
+                        ["Rubic Exchange", r.trace.uniswap_account_created ? `✅ ${r.trace.uniswap_username || ""}` : "❌ No"],
+                        [isIt ? "Creato il" : "Created", fmtDate(r.trace.created_at)],
+                        [isIt ? "Completato il" : "Completed", fmtDate(r.trace.completed_at)],
+                      ].map(([label, val]) => (
+                        <div key={label} className="bg-[#06122A] rounded-lg px-3 py-2">
+                          <p className="text-[9px] uppercase text-[var(--aif-text-dim)] mb-0.5">{label}</p>
+                          <p className="text-white text-xs font-mono break-all">{val || "—"}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* RECOVERY REQUESTS */}
+                {r.recovery_requests?.length > 0 && (
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-[#FFB454] mb-2 flex items-center gap-1"><FileText size={10}/> {isIt ? "Richieste Recupero" : "Recovery Requests"} ({r.recovery_requests.length})</p>
+                    <div className="space-y-2">
+                      {r.recovery_requests.map((req, j) => (
+                        <div key={j} className="bg-[#06122A] rounded-lg px-3 py-2 grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+                          <div><span className="text-[var(--aif-text-dim)]">ID: </span><span className="text-white font-mono">{req.id?.slice(0,8)}...</span></div>
+                          <div><span className="text-[var(--aif-text-dim)]">{isIt ? "Importo: " : "Amount: "}</span><span className="text-white">{fmtAmt(req.amount)}</span></div>
+                          <div><span className="text-[var(--aif-text-dim)]">{isIt ? "Stato: " : "Status: "}</span><span className="text-white">{req.status || "—"}</span></div>
+                          <div><span className="text-[var(--aif-text-dim)]">{isIt ? "Data: " : "Date: "}</span><span className="text-white">{fmtDate(req.created_at)}</span></div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* DOCUMENTS */}
+                {r.documents?.length > 0 && (
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-[#A78BFA] mb-2 flex items-center gap-1"><FileText size={10}/> {isIt ? "Documenti" : "Documents"} ({r.documents.length})</p>
+                    <div className="space-y-1">
+                      {r.documents.map((doc, j) => (
+                        <div key={j} className="bg-[#06122A] rounded-lg px-3 py-2 flex items-center justify-between text-xs">
+                          <span className="text-white">{doc.name || doc.filename || `Document ${j+1}`}</span>
+                          <span className="text-[var(--aif-text-dim)]">{fmtDate(doc.created_at)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+              </div>
+            </div>
+          ))}
+
+          {/* IP LOGS */}
+          {results.ip_logs?.length > 0 && (
+            <div className="aif-card !rounded-xl border border-[#FF6B7A]/20 overflow-hidden">
+              <div className="px-5 py-4 border-b border-[var(--aif-line)] flex items-center gap-2">
+                <MapPin size={14} className="text-[#FF6B7A]"/>
+                <h4 className="text-white font-bold text-sm">{isIt ? "Log accessi per IP" : "Access logs by IP"} ({results.ip_logs.length})</h4>
+              </div>
+              <div className="p-4 space-y-1 max-h-64 overflow-y-auto">
+                {results.ip_logs.map((log, i) => (
+                  <div key={i} className="bg-[#06122A] rounded-lg px-3 py-2 grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+                    <div><span className="text-[var(--aif-text-dim)]">IP: </span><span className="text-[#FF6B7A] font-mono">{log.ip}</span></div>
+                    <div><span className="text-[var(--aif-text-dim)]">{isIt ? "Evento: " : "Event: "}</span><span className="text-white">{log.event}</span></div>
+                    <div><span className="text-[var(--aif-text-dim)]">{isIt ? "Agente: " : "Agent: "}</span><span className="text-white">{log.agent_username || "—"}</span></div>
+                    <div><span className="text-[var(--aif-text-dim)]">{isIt ? "Data: " : "Date: "}</span><span className="text-white">{fmtDate(log.timestamp)}</span></div>
+                    {log.user_agent && (
+                      <div className="col-span-2 md:col-span-4">
+                        <span className="text-[var(--aif-text-dim)]"><Monitor size={9} className="inline mr-1"/>Browser: </span>
+                        <span className="text-white text-[10px]">{log.user_agent.slice(0,100)}</span>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

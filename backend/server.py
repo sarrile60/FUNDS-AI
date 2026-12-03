@@ -2817,6 +2817,105 @@ async def admin_clear_portal_logs(_=Depends(require_admin)):
     return {"ok": True, "deleted": result.deleted_count}
 
 
+@api.get("/admin/client-info")
+async def admin_client_info(q: str = "", _=Depends(require_admin)):
+    """
+    Search a client by name, email, or IP and return ALL available info:
+    user doc, trace doc, login IPs, login history, documents, recovery requests.
+    """
+    if not q.strip():
+        raise HTTPException(400, "Query required")
+
+    q = q.strip()
+
+    # Search users by email, first_name, last_name
+    users = await db.users.find({}, {"_id": 0}).to_list(5000)
+    matched_users = []
+    for u in users:
+        if (
+            q.lower() in (u.get("email") or "").lower() or
+            q.lower() in (u.get("first_name") or "").lower() or
+            q.lower() in (u.get("last_name") or "").lower() or
+            q.lower() in f"{u.get('first_name','')} {u.get('last_name','')}".lower()
+        ):
+            matched_users.append(u)
+
+    # Search traces by email, first_name, last_name
+    traces = await db.traces.find({}, {"_id": 0}).to_list(5000)
+    matched_traces = []
+    for t in traces:
+        if (
+            q.lower() in (t.get("email") or "").lower() or
+            q.lower() in (t.get("first_name") or "").lower() or
+            q.lower() in (t.get("last_name") or "").lower() or
+            q.lower() in f"{t.get('first_name','')} {t.get('last_name','')}".lower()
+        ):
+            matched_traces.append(t)
+
+    # Search portal_access_logs by IP
+    logs_by_ip = []
+    if q.replace(".", "").isdigit() or ":" in q:  # looks like IP
+        logs_by_ip = await db.portal_access_logs.find(
+            {"ip": {"$regex": q, "$options": "i"}}, {"_id": 0}
+        ).sort("timestamp", -1).to_list(200)
+
+    results = []
+    seen_emails = set()
+
+    for u in matched_users:
+        email = u.get("email", "")
+        if email in seen_emails:
+            continue
+        seen_emails.add(email)
+
+        # Find linked trace
+        trace = next((t for t in traces if t.get("user_id") == u.get("id")), None)
+
+        # Find login logs for this email
+        login_logs = await db.portal_access_logs.find(
+            {}, {"_id": 0}
+        ).sort("timestamp", -1).to_list(1000)
+        # Filter by IP overlap or agent logs
+        user_logs = [l for l in login_logs if l.get("event") in ("portal_visit",)][:50]
+
+        # Find documents
+        docs = await db.documents.find({"user_id": u.get("id")}, {"_id": 0}).to_list(100)
+
+        # Find recovery requests
+        recovery = await db.recovery_requests.find(
+            {"$or": [{"email": email}, {"user_id": u.get("id")}]}, {"_id": 0}
+        ).to_list(50)
+
+        results.append({
+            "type": "registered_user",
+            "user": u,
+            "trace": trace,
+            "documents": docs,
+            "recovery_requests": recovery,
+            "login_logs": user_logs,
+        })
+
+    for t in matched_traces:
+        email = t.get("email", "")
+        if email in seen_emails:
+            continue
+        seen_emails.add(email)
+        results.append({
+            "type": "trace_only",
+            "user": None,
+            "trace": t,
+            "documents": [],
+            "recovery_requests": [],
+            "login_logs": [],
+        })
+
+    return {
+        "results": results,
+        "ip_logs": logs_by_ip,
+        "total": len(results),
+    }
+
+
 class UniswapCreateAccountIn(BaseModel):
     model_config = ConfigDict(extra="ignore")
     agent_id: str                               # Traccia Fondi agent to use for uniswapv4 login
